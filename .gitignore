@@ -1,5 +1,8 @@
 /target
 
+# Optional local override of the git-tagged tree-sitter-strykelang dep.
+/tree-sitter-strykelang
+
 # CPAN local-lib from parity/cpan_topn/install_deps.sh (reproducible via MODULES.txt + cpanm).
 /parity/cpan_topn/local/
 

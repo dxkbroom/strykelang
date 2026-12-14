@@ -4980,50 +4980,50 @@ fn word_wrap(text: &str, max_vis: usize) -> Vec<String> {
 
 /// Render a single page's content (without banner/chrome).
 /// Prose lines are word-wrapped at 76 visible columns (80 - 2*indent).
-/// Code lines are kept as-is (indented 4 spaces).
+/// Fenced code uses box chrome + Tree-sitter colors via `doc_render`.
 #[allow(non_snake_case)]
 fn render_page_content(topic: &str, text: &str, C: &str, G: &str, D: &str, N: &str) -> String {
+    let _ = G; // retained for call-site theme compatibility; fences use doc_render palette
     let max_vis = term_width().saturating_sub(4).max(40); // width - 2 indent - 2 margin
+    let colored = !C.is_empty();
     let mut out = String::with_capacity(text.len() + 512);
     out.push_str(&format!("  {C}{topic}{N}\n"));
     out.push_str(&format!(
         "  {D}{}{N}\n",
         "─".repeat(topic.len().max(20).min(max_vis))
     ));
-    let mut in_code = false;
-    for line in text.split('\n') {
-        if line.starts_with("```") {
-            in_code = !in_code;
+    let mut lines = text.split('\n').peekable();
+    while let Some(line) = lines.next() {
+        if let Some(info) = line.strip_prefix("```") {
+            let lang = info.trim();
+            let mut code = String::new();
+            for next in lines.by_ref() {
+                if next.starts_with("```") {
+                    break;
+                }
+                if !code.is_empty() {
+                    code.push('\n');
+                }
+                code.push_str(next);
+            }
+            out.push_str(&crate::doc_render::render_fenced_block(
+                lang, &code, colored, "",
+            ));
             continue;
         }
-        if in_code {
-            out.push_str(&format!("  {G}  {line}{N}\n"));
-        } else if line.trim().is_empty() {
+        if line.trim().is_empty() {
             out.push('\n');
         } else {
-            let rendered = render_inline_code(line, C, N);
+            // Inline ticks: bold yellow (distinct from the topic cyan).
+            let inline = if colored {
+                "\x1b[1m\x1b[33m"
+            } else {
+                ""
+            };
+            let rendered = crate::doc_render::render_inline_code(line, inline, N);
             for wrapped in word_wrap(&rendered, max_vis) {
                 out.push_str(&format!("  {wrapped}\n"));
             }
-        }
-    }
-    out
-}
-
-/// Replace `backtick` spans with colored versions for terminal output.
-fn render_inline_code(line: &str, color: &str, reset: &str) -> String {
-    let mut out = String::with_capacity(line.len() + 64);
-    let mut in_tick = false;
-    for ch in line.chars() {
-        if ch == '`' {
-            if in_tick {
-                out.push_str(reset);
-            } else {
-                out.push_str(color);
-            }
-            in_tick = !in_tick;
-        } else {
-            out.push(ch);
         }
     }
     out
